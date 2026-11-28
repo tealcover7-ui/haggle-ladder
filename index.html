@@ -190,6 +190,8 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     ['Last number: precise, with a give-up.', '“No bag needed.” Never ask for an extra after agreeing.'],
     ['Walk once, return once.', 'Leave your number behind. One silent walk proves little.'],
     ['Not for a fair local shop or a known price.', 'There, say one straight number once: a fifth under hers, or the app fare. No low opener.'],
+    ['Cannot price it? Three sources, lowest wins.', 'You: the swap test (what else would this money buy?), then a fifth under. Her: what she drops to after a no, “and for two?”, what she calls as you walk. Last: a third of her first price if she fell fast, half if she barely moved.'],
+    ['Two stalls that match are one price.', 'Say no number at the first: it reaches the second before you do.'],
     ['A price called after you is a gift.', 'Keep walking unless you want it today, and answer with no number: an offer binds you. That price is now the most you would ever pay there; your target sits a fifth under it or lower.'],
     ['Never lie about a fact.', 'No invented rival offer, no fake damage. Hard on the price, easy on the person.']
   ];
@@ -240,7 +242,7 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
       app.appendChild(four);
       const drop = P > 0 && SURE > 0 && SURE < P ? Math.round((1 - SURE / P) * 100) : 0;
       { const p = el('p', 'note', drop ? 'She dropped ' + drop + '% without being asked, so there is more below. ' + fmt(SURE, S.unit) + ' is now a price you can get: it becomes your stop line at that stall, and every target is held a fifth under it or lower. Tap one.'
-        : 'Tap one to make it your target. Half or a third: a tourist market’s lowest first price, when you have nothing better. A fifth off: a tag elsewhere or a fair local shop. A quarter off: a local market with no tourists.'); p.id = 'heardNote'; app.appendChild(p); }
+        : 'Tap one to make it your target. A third if she fell fast, half if she barely moved: a tourist stall’s first price, when you have nothing better. A fifth off: a tag elsewhere or a fair local shop. A quarter off: a local market with no tourists.'); p.id = 'heardNote'; app.appendChild(p); }
     } else {
     const f2 = btn('field minor', null, () => { entry = 'worth'; setup(); }, 'f-worth'); f2.setAttribute('aria-pressed', entry === 'worth');
     f2.appendChild(el('span', 'label', 'Worth to me, at most' + (S.worth && inr(W, S.unit) != null ? ' · ' + inrTxt(W, S.unit) : ' (decide first)'))); f2.appendChild(el('b', null, S.worth ? fmt(W, S.unit) : '—')); app.appendChild(f2);
