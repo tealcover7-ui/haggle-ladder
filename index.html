@@ -153,10 +153,10 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
 
   // ---------- state ----------
   const KEY = 'haggle-ladder';
-  let S = { unit: 'k', target: '200', worth: '', heard: '', sure: '', tag: '', sector: 'clothes', example: true, history: [], rates: { usd: '', k: '' }, mask: false };
+  let S = { simple: false, unit: 'k', target: '200', worth: '', heard: '', sure: '', tag: '', sector: 'clothes', example: true, history: [], rates: { usd: '', k: '' }, mask: false };
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
   S.tag = ''; S.rates = Object.assign({ usd: '', k: '' }, S.rates);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ unit: S.unit, target: S.target, worth: S.worth, example: S.example, history: S.history.slice(-30), rates: S.rates, mask: S.mask, sector: S.sector, heard: S.heard, sure: S.sure, live: H && !H.done ? H : null })); } catch (e) {} };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ unit: S.unit, target: S.target, worth: S.worth, example: S.example, history: S.history.slice(-30), rates: S.rates, mask: S.mask, simple: S.simple, sector: S.sector, heard: S.heard, sure: S.sure, live: H && !H.done ? H : null })); } catch (e) {} };
   // rupees: his own rates, typed once (rupees for $1; rupees for 100k dong). No rate is built in.
   const inr = (v, u) => { const r = num(S.rates[u]); if (u === 'inr' || !(r > 0)) return null; return Math.round((u === 'k' ? v / 100 : v) * r / 10) * 10; };
   const inrTxt = (v, u) => { const x = inr(v, u); return x == null ? '' : '≈ ₹' + x.toLocaleString('en-IN'); };
@@ -179,11 +179,17 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     { id: 'served', name: 'Food and drink served (café, ice cream)', keep: null, off: 0, say: '', more: 'No checked figure. The “90% on ice cream” you heard could not be verified. See the price before you order; do not haggle after.' },
     { id: 'rides', name: 'Rides (tuk-tuk, taxi)', keep: null, off: 0, say: '', more: 'Not a markup question. The app fare for this trip is the price: say it once, with no low opener.' }
   ];
+  // ways to say no, by moment; [full English, for a seller with little English]. Voss's lines are his; the rest are the course's.
+  const NOS = {
+    first: [['“How am I supposed to do that?”', '“How? Too much.” (open hands)'], ['“Thank you. That is too much for me.”', '“Sorry. Too much.”'], ['“It sounds like that is the visitor price.”', '(Shake your head, smile, hand the calculator back.)'], ['(Say nothing. Put it down. Four slow breaths.)', '“Less?” (palm moving down)'], ['“What can you do on the price?”', 'In her language: “Tlay na!” (Khmer) · “Dat qua!” (Vietnamese)']],
+    next: [['“I’m sorry, but I’m afraid I just can’t do that.”', '“Sorry. Cannot.”'], ['(Silence. Four slow breaths.)', '(Silence. Look at it, then at her.)'], ['“It seems there is still some room.”', '“Still too much.”'], ['“And for two?”', '“Two. How much?” (two fingers)'], ['“That is above what I set myself.”', '“Too much for me.” (hand on your pocket)'], ['“Your offer is very generous. I’m sorry, that just doesn’t work for me.”', '“Thank you. Sorry. No.”']]
+  };
   const RULES = [
     ['Three numbers first.', 'Target, stop line, opener: all set before you ask her price. No numbers, no offer.'],
     ['Worth first, in rupees.', 'The stop line is what it is worth to you. Target plus a fifth is only the most it may be.'],
     ['One price no seller gave you.', 'Home price, your hotel’s word, a fixed-price tag. Stall prices come last.'],
     ['Her first price gets a no.', 'No number from you yet. Do not repeat hers.'],
+    ['A good no passes six tests.', 'No number in it; true; kind; not her number said back; short enough for her English; then silence. With little English: three words, your hands, her calculator.'],
     ['A rung is a maximum, not a debt.', 'Climb only when a no brought nothing and she has moved since your last number.'],
     ['Never raise more than she dropped.', 'And your numbers never go up after she comes under them.'],
     ['Slow is fine.', 'Silence after your number is pressure on her, not on you.'],
@@ -360,6 +366,13 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     const box = (node.parentElement.clientWidth || 300) - 10;
     while (size > 28 && sp.getBoundingClientRect().width > box) { size -= 4; node.style.fontSize = size + 'px'; }
   }
+  // two small controls under a no: another way to say it, and full or simple English
+  function noTools(stage) {
+    const r = el('div', 'links'); r.style.justifyContent = 'flex-start';
+    r.appendChild(btn('link', 'Another way to say it', () => { H.noIx = (H.noIx || 0) + 1; haggle(); }, 'noMore'));
+    r.appendChild(btn('link', S.simple ? 'Simple English: on' : 'Simple English: off', () => { S.simple = !S.simple; save(); haggle(); }, 'noSimple'));
+    stage.appendChild(r);
+  }
   function haggle() {
     view = 'haggle'; save(); app.innerHTML = ''; const u = H.u, last = H.i === H.L.length - 1, her = herNow();
     const top = el('div', 'top'); top.appendChild(btn('link', '← Numbers', () => { view = 'setup'; setup(); }, 'back')); top.appendChild(btn('link', 'Rules', () => rulesSheet(), 'toRules'));
@@ -380,7 +393,8 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     if (H.i < 0) {
       stage.appendChild(el('div', 'label', H.sure ? 'Back at her stall · she already called ' + fmt(H.sure, u) : 'Her first price · no number from you'));
       const w = el('div', 'big word', ''); stage.appendChild(w); fit(w, 'No.', 150);
-      stage.appendChild(el('p', 'say', herUnder ? '“Hmm. That is still a lot for me.”' : H.sure ? '“You called a lower price as I left. It is still too much for me.”' : '“How am I supposed to do that?”'));
+      stage.appendChild(el('p', 'say', herUnder ? (S.simple ? '“Hmm. Still too much.”' : '“Hmm. That is still a lot for me.”') : H.sure && !H.noIx ? (S.simple ? '“Before, less. Still too much.”' : '“You called a lower price as I left. It is still too much for me.”') : NOS.first[(H.noIx || 0) % NOS.first.length][S.simple ? 1 : 0]));
+      noTools(stage);
       stage.appendChild(el('p', 'coach', H.sure ? 'Start from the price she called, not her first one. It is your ceiling now, not your offer: no number from you yet. Then quiet for four slow breaths. If she drops, say no again.' : 'Do not repeat her number. Say the line, then stay quiet for four slow breaths. If she drops, say no again.'));
     } else {
       stage.appendChild(el('div', 'label', (H.straight ? 'One straight number' : H.said.length <= 1 ? 'Opener' : last ? 'Last number' : 'Number ' + H.said.length) + ' · tap it to show her'));
@@ -388,6 +402,7 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
       stage.appendChild(el('p', 'say', H.straight ? '“I can do ' + fmt(H.mine, u) + '.”' : last ? '“' + fmt(H.mine, u) + '. That is all I have. No bag needed.”' : H.i === 0 ? '“I can do ' + fmt(H.mine, u) + '.”' : '“' + fmt(H.mine, u) + '.”'));
       stage.appendChild(el('p', 'coach', H.straight ? 'A fair shop, a known price, or someone you will meet again: no low opener and no climbing. Say it once, then stop. If the answer is no, pay the asking price or leave pleasantly.' : last ? 'Precise, and you give something up with it. Say it once. If she refuses, walk: once, pleasantly.'
         : (H.heldBack ? 'Held below the rung: your raise is never bigger than her last drop. ' : '') + 'Say it once, then silence. To her reply, say no first. Climb only if that no brings nothing and she has moved since ' + fmt(H.mine, u) + '.'));
+      if (!last && !H.straight) { const np = el('p', 'say', NOS.next[(H.noIx || 0) % NOS.next.length][S.simple ? 1 : 0]); np.id = 'nextNo'; np.style.cssText = 'font-size:18px;opacity:.9'; const lab = el('div', 'label', 'Your no to her reply'); stage.appendChild(lab); stage.appendChild(np); noTools(stage); }
     }
     const hb = btn('her', null, () => herSheet(), 'her'); hb.appendChild(el('span', 'quiet small', her == null ? 'Her price (tap to note it)' : H.her.length > 1 ? 'Her price · was ' + fmt(H.her[0], u) : 'Her price')); hb.appendChild(el('b', null, her == null ? '—' : fmt(her, u))); app.appendChild(hb);
 
@@ -400,7 +415,7 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
           if (stuck && !armed) { armed = true; haggle(); return; } armed = false;
           H.undo.push({ i: H.i, mine: H.mine, heldBack: H.heldBack, herAtMine: H.herAtMine, herLen: H.her.length, saidLen: H.said.length });
           if (!nx.held || H.i < 0) H.i++;                                   // a held raise does not use up the rung
-          H.mine = nx.v; H.heldBack = nx.held; H.herAtMine = herNow(); H.said.push(nx.v); try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} haggle(); }, 'next');
+          H.mine = nx.v; H.heldBack = nx.held; H.herAtMine = herNow(); H.said.push(nx.v); H.noIx = 0; try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} haggle(); }, 'next');
         c.appendChild(el('small', null, H.i < 0 ? 'Only after her first price has had its no' : stuck ? 'She has not moved since your last number: say no again, or walk' : 'Only if your no got nothing and she has moved'));
         if (stuck && !armed) c.style.opacity = '.55';
         app.appendChild(c);
