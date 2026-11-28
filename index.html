@@ -23,7 +23,9 @@
 html,body{height:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.45;
   padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:14px 16px;overscroll-behavior:none}
-#app{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:14px}
+#app{max-width:520px;margin:0 auto;height:100%;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:11px}
+#app::-webkit-scrollbar{display:none}
+#app>*{flex-shrink:0}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px}
@@ -43,8 +45,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .plan b{display:block;font-family:var(--display);font-weight:900;font-size:clamp(14px,4.4vw,20px);font-variant-numeric:tabular-nums;white-space:nowrap}
 .plan span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--quiet)}
 .plan .cap b{color:var(--stop)} .plan .open b{color:var(--accent)}
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.pad button{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 0;font-family:var(--display);font-weight:900;font-size:23px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:8px}
+#app>.pad{flex:1 1 190px;min-height:168px;max-height:310px}
+.pad button{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0;min-height:38px;font-family:var(--display);font-weight:900;font-size:23px}
 .pad button:active{background:var(--line)}
 .cta{background:var(--accent);color:var(--accent-ink);border:0;border-radius:14px;padding:16px 14px;font-weight:800;font-size:19px;width:100%}
 .cta[disabled]{opacity:.4}
@@ -52,7 +55,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ghost{background:transparent;border:2px solid var(--line);border-radius:14px;padding:13px 10px;font-weight:700;font-size:17px}
 .ghost.go{border-color:var(--go);color:var(--go)} .ghost.stop{border-color:var(--stop);color:var(--stop)}
-.spacer{flex:1}
+#app>.spacer{flex:1 1 0}
+#app>.stage{flex:1 0 auto}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair .field{flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px}
+.pair .field .label{font-size:11px}
+textarea{width:100%;min-height:74px;font:inherit;font-size:14px;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--ink)}
 /* haggle */
 .mine{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--quiet);font-variant-numeric:tabular-nums}
 .mine b{color:var(--ink)}
@@ -135,14 +143,14 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     const seq = [floorTo(T * 0.65, s), floorTo(T * 0.85, s), floorTo(T * 0.95, s)].filter((v, i, a) => v > 0 && v < last && (i === 0 || v > a[i - 1]));
     return seq.concat(last);
   }
-  const capOf = (T, worth, u) => { const c = u === 'usd' ? floorTo(T * 1.2, 0.25) : r2(T * 1.2); return worth > 0 ? Math.min(worth, c) : c; };
+  const capOf = (T, worth, u, sure) => { let c = u === 'usd' ? floorTo(T * 1.2, 0.25) : r2(T * 1.2); if (worth > 0) c = Math.min(c, worth); if (sure > 0) c = Math.min(c, sure); return c; };
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
   // ---------- state ----------
   const KEY = 'haggle-ladder';
-  let S = { unit: 'k', target: '200', worth: '', heard: '', tag: '', sector: 'clothes', example: true, history: [], rates: { usd: '', k: '' }, mask: false };
+  let S = { unit: 'k', target: '200', worth: '', heard: '', sure: '', tag: '', sector: 'clothes', example: true, history: [], rates: { usd: '', k: '' }, mask: false };
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
-  S.heard = ''; S.tag = ''; S.rates = Object.assign({ usd: '', k: '' }, S.rates);
+  S.heard = ''; S.sure = ''; S.tag = ''; S.rates = Object.assign({ usd: '', k: '' }, S.rates);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ unit: S.unit, target: S.target, worth: S.worth, example: S.example, history: S.history.slice(-30), rates: S.rates, mask: S.mask, sector: S.sector })); } catch (e) {} };
   // rupees: his own rates, typed once (rupees for $1; rupees for 100k dong). No rate is built in.
   const inr = (v, u) => { const r = num(S.rates[u]); if (u === 'inr' || !(r > 0)) return null; return Math.round((u === 'k' ? v / 100 : v) * r / 10) * 10; };
@@ -177,6 +185,7 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     ['Last number: precise, with a give-up.', '“No bag needed.” Never ask for an extra after agreeing.'],
     ['Walk once, return once.', 'Leave your number behind. One silent walk proves little.'],
     ['Not for a fair local shop or a known price.', 'There, say one straight number once: a fifth under hers, or the app fare. No low opener.'],
+    ['A price called after you is a gift.', 'Keep walking unless you want it today, and answer with no number: an offer binds you. That price is now the most you would ever pay there; your target sits a fifth under it or lower.'],
     ['Never lie about a fact.', 'No invented rival offer, no fake damage. Hard on the price, easy on the person.']
   ];
   let H = null;            // the haggle in progress
@@ -210,41 +219,45 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     const T = num(S.target), W = num(S.worth);
     const f1 = btn('field', null, () => { entry = 'target'; setup(); }, 'f-target'); f1.setAttribute('aria-pressed', entry === 'target');
     f1.appendChild(el('span', 'label', S.example ? 'My target (example)' : 'My target')); f1.appendChild(el('b', null, S.target ? fmt(T, S.unit) : '—')); app.appendChild(f1);
-    if (entry === 'heard') {
-      // a price heard -> my target, by one of four fractions
-      const P = num(S.heard), fh = btn('field minor', null, () => {}, 'f-heard'); fh.setAttribute('aria-pressed', 'true');
-      fh.appendChild(el('span', 'label', 'A price I heard')); fh.appendChild(el('b', null, S.heard ? fmt(P, S.unit) : '—')); app.appendChild(fh);
+    const SURE = num(S.sure);
+    if (entry === 'heard' || entry === 'sure') {
+      // prices heard -> my target. Her first price, and (if it happened) the lower one she called after me as I left.
+      const P = num(S.heard), pair = el('div', 'pair');
+      [['heard', 'Her first price', S.heard, P], ['sure', 'Called after me', S.sure, SURE]].forEach(([k, lab, raw, v]) => { const fb = btn('field minor', null, () => { entry = k; setup(); }, 'f-' + k); fb.setAttribute('aria-pressed', entry === k); fb.appendChild(el('span', 'label', lab)); fb.appendChild(el('b', null, raw ? fmt(v, S.unit) : '—')); pair.appendChild(fb); });
+      app.appendChild(pair);
+      const lid = SURE > 0 ? floorTo(SURE * 0.8, UNITS[S.unit].step(SURE * 0.8)) : 0;   // a fifth under a price I can certainly get
       const four = el('div', 'four');
-      FRACS.forEach(([name, m], n) => { const t = P > 0 ? floorTo(P * m, UNITS[S.unit].step(P * m)) : 0; const b = btn(null, null, () => { if (t > 0) { S.target = String(t); S.example = false; entry = 'target'; save(); setup(); } }, 'frac' + n); b.disabled = !(t > 0);
-        b.appendChild(el('b', null, t > 0 ? fmt(t, S.unit) : '—')); b.appendChild(el('span', null, name)); four.appendChild(b); });
+      FRACS.forEach(([name, m], n) => { let t = P > 0 ? floorTo(P * m, UNITS[S.unit].step(P * m)) : 0; const held = lid > 0 && t > lid; if (held) t = lid;
+        const b = btn(null, null, () => { if (t > 0) { S.target = String(t); S.example = false; entry = 'target'; save(); setup(); } }, 'frac' + n); b.disabled = !(t > 0);
+        b.appendChild(el('b', null, t > 0 ? fmt(t, S.unit) : '—')); b.appendChild(el('span', null, held ? 'held under ' + fmt(SURE, S.unit) : name)); four.appendChild(b); });
       app.appendChild(four);
-      app.appendChild(el('p', 'note', 'Tap one to make it your target. Half or a third: the lowest first price at a tourist market, when you have nothing better. A quarter or a fifth off: a fixed-price tag elsewhere. Never above what it is worth to you.'));
+      const drop = P > 0 && SURE > 0 && SURE < P ? Math.round((1 - SURE / P) * 100) : 0;
+      { const p = el('p', 'note', drop ? 'She dropped ' + drop + '% without being asked, so there is more below. ' + fmt(SURE, S.unit) + ' is now a price you can get: it becomes your stop line at that stall, and every target is held a fifth under it or lower. Tap one.'
+        : 'Tap one to make it your target. Half or a third: a tourist market’s lowest first price, when you have nothing better. A quarter or a fifth off: a tag elsewhere.'); p.id = 'heardNote'; app.appendChild(p); }
     } else {
     const f2 = btn('field minor', null, () => { entry = 'worth'; setup(); }, 'f-worth'); f2.setAttribute('aria-pressed', entry === 'worth');
     f2.appendChild(el('span', 'label', 'Worth to me, at most (optional)')); f2.appendChild(el('b', null, S.worth ? fmt(W, S.unit) : '—')); app.appendChild(f2);
     }
-    if (T > 0 && entry !== 'heard') {
-      const L = ladder(T, S.unit), cap = capOf(T, W, S.unit), plan = el('div', 'plan'), names = L.length === 4 ? ['Open', 'Then', 'Then', 'Last'] : L.length === 3 ? ['Open', 'Then', 'Last'] : L.length === 2 ? ['Open', 'Last'] : ['Last'];
+    if (T > 0 && entry !== 'heard' && entry !== 'sure') {
+      const L = ladder(T, S.unit), cap = capOf(T, W, S.unit, SURE), plan = el('div', 'plan'), names = L.length === 4 ? ['Open', 'Then', 'Then', 'Last'] : L.length === 3 ? ['Open', 'Then', 'Last'] : L.length === 2 ? ['Open', 'Last'] : ['Last'];
       L.forEach((v, i) => { const d = el('div', i === 0 ? 'open' : null); d.appendChild(el('b', null, fmt(v, S.unit))); d.appendChild(el('span', null, names[i])); plan.appendChild(d); });
       const c = el('div', 'cap'); c.appendChild(el('b', null, fmt(cap, S.unit))); c.appendChild(el('span', null, 'Stop')); plan.appendChild(c);
       plan.style.gridTemplateColumns = 'repeat(' + (L.length + 1) + ',1fr)'; app.appendChild(plan);
+      if (SURE > 0) { const sb = btn('link', 'Stop line held at ' + fmt(SURE, S.unit) + ', the price she called after you. Tap to forget it.', () => { S.sure = ''; S.heard = ''; setup(); }, 'forgetSure'); sb.style.cssText = 'white-space:normal;text-align:left;font-size:13px;padding:0'; app.appendChild(sb); }
       if (W > 0 && W < T) app.appendChild(el('div', 'banner stop', 'Your target is above what it is worth to you. Lower the target to ' + fmt(W, S.unit) + ' or less.'));
       if (L.length === 4 && L[0] === r2(T * 0.65) && L[1] === r2(T * 0.85) && L[2] === r2(T * 0.95)) { const ch = el('p', 'note', 'Half ' + fmt(T / 2, S.unit) + ' + tenth ' + fmt(T / 10, S.unit) + ' + half-tenth ' + fmt(T / 20, S.unit) + ', then +' + fmt(T / 5, S.unit) + ', +' + fmt(T / 10, S.unit)); ch.id = 'chain'; app.appendChild(ch); }
       if (inr(T, S.unit) != null) { const rp = el('p', 'note', 'Target ' + inrTxt(T, S.unit) + ' · stop ' + inrTxt(cap, S.unit) + '. Pay that at home?'); rp.id = 'rupees'; app.appendChild(rp); }
     }
     { const lk = el('div', 'links');
-      lk.appendChild(btn('link', entry === 'heard' ? '← Type my target' : 'From a price I heard', () => { entry = entry === 'heard' ? 'target' : 'heard'; setup(); }, 'toHeard'));
+      { const inHeard = entry === 'heard' || entry === 'sure'; lk.appendChild(btn('link', inHeard ? '← Type my target' : 'From a price I heard', () => { entry = inHeard ? 'target' : 'heard'; setup(); }, 'toHeard')); }
       if (S.unit !== 'inr') lk.appendChild(btn('link', num(S.rates[S.unit]) > 0 ? 'Rupee rate' : 'Rupees', () => rateSheet(), 'toRate'));
+      lk.appendChild(btn('link', 'History', () => historySheet(), 'toHistory'));
       app.appendChild(lk); }
     app.appendChild(keypad(() => S[entry], v => { S[entry] = v; if (entry === 'target') S.example = false; }, () => { save(); setup(); }));
     app.appendChild(el('div', 'spacer'));
-    const go = btn('cta', 'Start the haggle', () => start(), 'start'); go.disabled = !(T > 0) || (W > 0 && W < T) || entry === 'heard';
+    if (entry === 'heard' || entry === 'sure') return;
+    const go = btn('cta', 'Start the haggle', () => start(), 'start'); go.disabled = !(T > 0) || (W > 0 && W < T);
     go.appendChild(el('small', null, 'Set these before you ask her price')); app.appendChild(go);
-    if (S.history.length) {
-      const h = el('div', 'hist'); h.appendChild(el('span', 'label', 'Last haggles'));
-      S.history.slice(-5).reverse().forEach(x => { const d = el('div'); d.appendChild(el('span', null, x.d + ' · target ' + fmt(x.t, x.u))); d.appendChild(el('b', null, x.paid != null ? 'paid ' + fmt(x.paid, x.u) : 'walked')); h.appendChild(d); });
-      app.appendChild(h);
-    }
   }
 
   // ---------- by type of goods: what a shop keeps, and a target from a normal shop price ----------
@@ -269,6 +282,31 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     else app.appendChild(el('div', 'spacer'));
     app.appendChild(el('p', 'note', 'Only for a normal shop price. A tourist stall’s first price sits above that by an amount nobody has measured: use “From a price I heard” on the other tab. Figures: US retail survey (Census Bureau), 2017–2022; margins where you are may differ. The target rule is this course’s own.'));
   }
+  // History, and moving rates and history between copies of the app (each copy keeps its own on the phone)
+  const packData = () => 'HL1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ rates: S.rates, history: S.history.slice(-30), unit: S.unit, sector: S.sector }))));
+  function loadData(code) {
+    const m = String(code || '').replace(/\s+/g, '').match(/HL1:([A-Za-z0-9+\/=]+)/); if (!m) return 'That is not a Haggle Ladder code. Copy the whole line that starts with HL1:';
+    let o; try { o = JSON.parse(decodeURIComponent(escape(atob(m[1])))); } catch (e) { return 'The code is damaged. Copy it again.'; }
+    if (o.rates) Object.keys(o.rates).forEach(k => { if (o.rates[k]) S.rates[k] = String(o.rates[k]); });
+    const seen = new Set(S.history.map(x => JSON.stringify(x))); let added = 0; (o.history || []).forEach(x => { const k = JSON.stringify(x); if (!seen.has(k)) { seen.add(k); S.history.push(x); added++; } });
+    S.history.sort((p, q) => String(p.d).localeCompare(String(q.d))); if (o.sector) S.sector = o.sector; save();
+    return 'Loaded: ' + added + ' haggle' + (added === 1 ? '' : 's') + ' added, rates updated.';
+  }
+  function historySheet() {
+    sheet('History', (box) => {
+      const h = el('div', 'hist'); h.id = 'histList';
+      if (!S.history.length) h.appendChild(el('p', 'coach', 'No haggles yet. Each one you finish is listed here.'));
+      S.history.slice(-12).reverse().forEach(x => { const d = el('div'); d.appendChild(el('span', null, x.d + ' · target ' + fmt(x.t, x.u) + (x.first ? ' · she began ' + fmt(x.first, x.u) : ''))); d.appendChild(el('b', null, x.paid != null ? 'paid ' + fmt(x.paid, x.u) : 'walked')); h.appendChild(d); });
+      box.appendChild(h);
+      box.appendChild(el('span', 'label', 'Move to another copy of this app'));
+      box.appendChild(el('p', 'note', 'Rates and history are kept on this phone, separately in each place you open the app (the Claude link, the installed app). To move them: copy the code here, open the other one, History, paste, Load.'));
+      const code = packData(), cb = el('div', 'copybox', code); cb.id = 'dataCode'; cb.style.cssText = 'max-height:64px;overflow:hidden;font-size:12px'; box.appendChild(cb);
+      const cp = btn('ghost', 'Copy the code', () => { const ok = () => { cp.textContent = 'Copied'; }, no = () => { cp.textContent = 'Press and hold the code to copy it'; cb.style.maxHeight = 'none'; }; try { navigator.clipboard.writeText(code).then(ok, no); } catch (e) { no(); } }, 'dataCopy'); box.appendChild(cp);
+      const ta = el('textarea'); ta.id = 'dataPaste'; ta.setAttribute('placeholder', 'Paste a code from the other copy here'); ta.setAttribute('aria-label', 'Paste a code'); box.appendChild(ta);
+      const msg = el('p', 'note', ''); msg.id = 'dataMsg';
+      box.appendChild(btn('cta', 'Load', () => { msg.textContent = loadData(ta.value); msg.style.color = 'var(--ink)'; }, 'dataLoad')); box.appendChild(msg);
+    }, true);
+  }
   function rateSheet() {
     const u = S.unit; let v = S.rates[u] || '';
     sheet(u === 'usd' ? 'Rupees for $1' : 'Rupees for 100k dong', (box, close) => {
@@ -288,7 +326,8 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
   // ---------- 2. the haggle ----------
   function start() {
     const T = num(S.target);
-    H = { u: S.unit, T, cap: capOf(T, num(S.worth), S.unit), L: ladder(T, S.unit), i: -1, mine: null, her: [], herAtMine: null, heldBack: false, said: [], undo: [] };
+    const sure = num(S.sure), first = num(S.heard);
+    H = { u: S.unit, T, cap: capOf(T, num(S.worth), S.unit, sure), sure, L: ladder(T, S.unit), i: -1, mine: null, her: sure > 0 ? (first > sure ? [first, sure] : [sure]) : [], herAtMine: null, heldBack: false, said: [], undo: [] };
     wake(true); haggle();
   }
   const herNow = () => H.her.length ? H.her[H.her.length - 1] : null;
@@ -322,10 +361,10 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     if (her != null && her <= (H.mine != null ? H.mine : H.L[0])) stage.appendChild(el('div', 'banner go', 'Her ' + fmt(her, u) + ' is at or under your number. Take it. Do not climb.'));
     else if (her != null && her <= H.T) stage.appendChild(el('div', 'banner go', 'Her ' + fmt(her, u) + ' is at or under your target. One more no, then take it.'));
     if (H.i < 0) {
-      stage.appendChild(el('div', 'label', 'Her first price · no number from you'));
+      stage.appendChild(el('div', 'label', H.sure ? 'Back at her stall · she already called ' + fmt(H.sure, u) : 'Her first price · no number from you'));
       const w = el('div', 'big word', ''); stage.appendChild(w); fit(w, 'No.', 150);
-      stage.appendChild(el('p', 'say', '“How am I supposed to do that?”'));
-      stage.appendChild(el('p', 'coach', 'Do not repeat her number. Say the line, then stay quiet for four slow breaths. If she drops, say no again.'));
+      stage.appendChild(el('p', 'say', H.sure ? '“You said ' + fmt(H.sure, u) + ' when I left. It is still too much for me.”' : '“How am I supposed to do that?”'));
+      stage.appendChild(el('p', 'coach', H.sure ? 'Start from the price she called, not her first one. It is your ceiling now, not your offer: no number from you yet. Then quiet for four slow breaths. If she drops, say no again.' : 'Do not repeat her number. Say the line, then stay quiet for four slow breaths. If she drops, say no again.'));
     } else {
       stage.appendChild(el('div', 'label', (H.i === 0 ? 'Opener' : last ? 'Last number' : 'Number ' + (H.i + 1)) + ' · tap it to show her'));
       const b = btn('big', '', () => show(fmt(H.mine, u)), 'big'); stage.appendChild(b); fit(b, fmt(H.mine, u), 170);
@@ -404,7 +443,7 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
   }
   function finish(paid) {
     const u = H.u, first = H.her.length ? H.her[0] : null, instant = paid != null && H.i === 0 && H.her.length <= 1;
-    S.history.push({ d: today(), u, t: H.T, paid, first, steps: H.i + 1 }); save(); wake(false);
+    S.history.push({ d: today(), u, t: H.T, paid, first, steps: H.i + 1 }); S.sure = ''; S.heard = ''; save(); wake(false);
     app.innerHTML = ''; const top = el('div', 'top'); top.appendChild(el('h1', null, paid != null ? 'Done' : 'Walked')); app.appendChild(top);
     const stage = el('div', 'stage'); app.appendChild(stage);
     if (paid != null) { const w = el('div', 'big'); stage.appendChild(w); fit(w, fmt(paid, u), 130);
