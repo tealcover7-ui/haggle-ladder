@@ -1,5 +1,5 @@
 // Offline cache for Haggle Ladder. The cache name changes with every new build of the page.
-const CACHE = 'haggle-ladder-4f4042a34a';
+const CACHE = 'haggle-ladder-5b9f4f16fe';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
