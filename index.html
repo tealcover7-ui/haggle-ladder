@@ -153,13 +153,24 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
 
   // ---------- state ----------
   const KEY = 'haggle-ladder';
-  let S = { simple: false, unit: 'k', target: '', worth: '', heard: '', sure: '', known: '', tagp: '', fast: true, tag: '', sector: 'clothes', example: false, history: [], rates: { usd: '', k: '' }, mask: false };
+  let S = { simple: false, unit: 'k', target: '', worth: '', heard: '', sure: '', known: '', tagp: '', fast: true, tag: '', sector: 'clothes', example: false, history: [], rates: { usd: '', k: '' }, mask: false, rs: false, rv: {} };
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
-  S.tag = ''; S.rates = Object.assign({ usd: '', k: '' }, S.rates);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ unit: S.unit, target: S.target, worth: S.worth, example: S.example, history: S.history.slice(-30), rates: S.rates, mask: S.mask, simple: S.simple, sector: S.sector, heard: S.heard, sure: S.sure, known: S.known, tagp: S.tagp, fast: S.fast, live: H && !H.done ? H : null })); } catch (e) {} };
+  S.tag = ''; S.rates = Object.assign({ usd: '', k: '' }, S.rates); S.rv = Object.assign({}, S.rv);
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ unit: S.unit, target: S.target, worth: S.worth, example: S.example, history: S.history.slice(-30), rates: S.rates, mask: S.mask, rs: S.rs, rv: S.rv, simple: S.simple, sector: S.sector, heard: S.heard, sure: S.sure, known: S.known, tagp: S.tagp, fast: S.fast, live: H && !H.done ? H : null })); } catch (e) {} };
   // rupees: his own rates, typed once (rupees for $1; rupees for 100k dong). No rate is built in.
   const inr = (v, u) => { const r = num(S.rates[u]); if (u === 'inr' || !(r > 0)) return null; return Math.round((u === 'k' ? v / 100 : v) * r / 10) * 10; };
   const inrTxt = (v, u) => { const x = inr(v, u); return x == null ? '' : '≈ ₹' + x.toLocaleString('en-IN'); };
+  // typing in rupees: a home figure (target, worth, a known price) is typed in rupees and turned into the stall's money,
+  // rounded DOWN to a figure that can be said there (lower is his side). Her prices are always typed in her money.
+  const rsOn = () => !!S.rs && S.unit !== 'inr' && num(S.rates[S.unit]) > 0;
+  const rsField = k => rsOn() && (k === 'worth' || k === (building ? 'known' : 'target'));
+  const fromInr = (x, k) => { const u = S.unit, v = x / num(S.rates[u]) * (u === 'k' ? 100 : 1); const c = k === 'worth' ? floorTo(v, UNITS[u].fine) : floorTo(v, UNITS[u].step(v)); return c > 0 ? String(c) : ''; };
+  const rvOk = k => !!S.rv[k] && S[k] === fromInr(num(S.rv[k]), k);          // false once the figure was set some other way
+  const getVal = k => rsField(k) ? (rvOk(k) ? S.rv[k] : '') : S[k];
+  const setVal = (k, v) => { if (rsField(k)) { S.rv[k] = v; S[k] = num(v) > 0 ? fromInr(num(v), k) : ''; } else { S[k] = v; if (S.rv[k]) S.rv[k] = ''; } };
+  const reRate = () => { ['target', 'worth', 'known'].forEach(k => { if (S.rv[k] && num(S.rv[k]) > 0 && num(S.rates[S.unit]) > 0 && S.unit !== 'inr') S[k] = fromInr(num(S.rv[k]), k); }); };
+  // the big figure in a field: what he typed in rupees (small), then the figure in the stall's money
+  const valNode = (k, v) => { const b = el('b'); if (rsField(k)) { const sm = el('small', null, (rvOk(k) ? '₹' + num(S.rv[k]).toLocaleString('en-IN') : '₹') + ' → '); sm.style.cssText = 'font-size:.5em;font-weight:700;color:var(--quiet);font-family:inherit'; b.appendChild(sm); } b.appendChild(document.createTextNode(S[k] ? fmt(v, S.unit) : '—')); return b; };
   // a price heard, to a target: the four fractions the course uses
   const FRACS = [['half', 0.5], ['a third', 1 / 3], ['a quarter off', 0.75], ['a fifth off', 0.8]];
   // What a shop keeps of every 100 it takes, by kind of goods: US Census Annual Retail Trade Survey, gross margin, 2017-2022
@@ -232,18 +243,18 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     wake(false); app.innerHTML = ''; const live = H && !H.done;
     const top = el('div', 'top'); top.appendChild(el('h1', null, 'Haggle Ladder')); top.appendChild(btn('link', 'Rules', () => rulesSheet(), 'toRulesTop')); app.appendChild(top);
     { const tabs = el('div', 'tabs'); [['numbers', 'My numbers'], ['sector', 'By type of goods']].forEach(([k, t]) => { const b = btn(null, t, () => { tab = k; building = false; if (k === 'sector') entry = 'tag'; else entry = 'target'; setup(); }, 'tab-' + k); b.setAttribute('aria-pressed', tab === k); tabs.appendChild(b); }); app.appendChild(tabs); }
-    const seg = el('div', 'seg'); Object.keys(UNITS).forEach(u => { const b = btn(null, UNITS[u].name, () => { if (S.unit !== u) { S.unit = u; S.target = ''; S.worth = ''; S.heard = ''; S.sure = ''; S.known = ''; S.tagp = ''; S.tag = ''; S.example = false; } save(); setup(); }, 'unit-' + u); b.setAttribute('aria-pressed', S.unit === u); seg.appendChild(b); }); app.appendChild(seg);
+    const seg = el('div', 'seg'); Object.keys(UNITS).forEach(u => { const b = btn(null, UNITS[u].name, () => { if (S.unit !== u) { S.unit = u; S.target = ''; S.worth = ''; S.heard = ''; S.sure = ''; S.known = ''; S.tagp = ''; S.tag = ''; S.rv = {}; S.example = false; } save(); setup(); }, 'unit-' + u); b.setAttribute('aria-pressed', S.unit === u); seg.appendChild(b); }); app.appendChild(seg);
     if (live) app.appendChild(btn('ghost go', 'Back to the haggle in progress (target ' + fmt(H.T, H.u) + ')', () => haggle(), 'resume'));
     if (tab === 'sector') return sector();
     const T = num(S.target), W = num(S.worth);
     const f1 = btn('field', null, () => { entry = 'target'; setup(); }, 'f-target'); f1.setAttribute('aria-pressed', entry === 'target');
-    f1.appendChild(el('span', 'label', 'My target')); f1.appendChild(el('b', null, S.target ? fmt(T, S.unit) : '—')); if (!building) app.appendChild(f1);
+    f1.appendChild(el('span', 'label', rsField('target') ? 'My target, in ₹' : 'My target')); f1.appendChild(valNode('target', T)); if (!building) app.appendChild(f1);
     const SURE = sureOf();
     if (building) {
       // Build my target: from what he knows, in the course's order of trust. A known price wins outright; otherwise the lowest candidate.
       const K = num(S.known), G = num(S.tagp), Wb = num(S.worth), Pf = num(S.heard), Cc = num(S.sure), u = S.unit;
       const pair = el('div', 'pair');
-      [['known', 'Known price, this exact thing', K], ['tagp', 'Sure price elsewhere (a tag)', G], ['worth', 'Worth to me', Wb], ['heard', 'Her first price (the lowest)', Pf], ['sure', 'Called after me', Cc]].forEach(([k, lab, v]) => { const fb = btn('field minor', null, () => { entry = k; setup(); }, 'b-' + k); fb.setAttribute('aria-pressed', entry === k); fb.appendChild(el('span', 'label', lab)); fb.appendChild(el('b', null, S[k] ? fmt(v, u) : '—')); pair.appendChild(fb); });
+      [['known', 'Known price, this exact thing', K], ['tagp', 'Sure price elsewhere (a tag)', G], ['worth', 'Worth to me', Wb], ['heard', 'Her first price (the lowest)', Pf], ['sure', 'Called after me', Cc]].forEach(([k, lab, v]) => { const fb = btn('field minor', null, () => { entry = k; setup(); }, 'b-' + k); fb.setAttribute('aria-pressed', entry === k); fb.appendChild(el('span', 'label', lab + (rsField(k) ? ', in ₹' : ''))); fb.appendChild(valNode(k, v)); pair.appendChild(fb); });
       { const tg = btn('field minor', null, () => { S.fast = !S.fast; save(); setup(); }, 'b-fast'); tg.appendChild(el('span', 'label', 'After my no she')); tg.appendChild(el('b', null, S.fast ? 'fell fast' : 'barely moved')); tg.lastChild.style.fontSize = '18px'; pair.appendChild(tg); }
       app.appendChild(pair);
       const st = v => floorTo(v, UNITS[u].step(v)), cands = [];
@@ -254,7 +265,7 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
       use.style.padding = '11px 14px'; app.appendChild(use);
     } else {
     const f2 = btn('field minor', null, () => { entry = 'worth'; setup(); }, 'f-worth'); f2.setAttribute('aria-pressed', entry === 'worth');
-    f2.appendChild(el('span', 'label', 'Worth to me, at most' + (S.worth && inr(W, S.unit) != null ? ' · ' + inrTxt(W, S.unit) : ' (decide first)'))); f2.appendChild(el('b', null, S.worth ? fmt(W, S.unit) : '—')); app.appendChild(f2);
+    f2.appendChild(el('span', 'label', rsField('worth') ? 'Worth to me, in ₹' : 'Worth to me, at most' + (S.worth && inr(W, S.unit) != null ? ' · ' + inrTxt(W, S.unit) : ' (decide first)'))); f2.appendChild(valNode('worth', W)); app.appendChild(f2);
     }
     if (T > 0 && !building) {
       const L = ladder(T, S.unit), cap = capOf(T, W, S.unit, SURE), plan = el('div', 'plan'), names = L.length === 4 ? ['Open', 'Then', 'Then', 'Last'] : L.length === 3 ? ['Open', 'Then', 'Last'] : L.length === 2 ? ['Open', 'Last'] : ['Last'];
@@ -269,10 +280,12 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
     }
     { const lk = el('div', 'links');
       lk.appendChild(btn('link', building ? '← Type my target' : 'Build my target', () => { building = !building; entry = building ? (S.known || S.tagp || S.worth ? 'heard' : 'known') : 'target'; setup(); }, 'toHeard'));
-      if (S.unit !== 'inr') lk.appendChild(btn('link', num(S.rates[S.unit]) > 0 ? 'Rupee rate' : 'Rupees', () => rateSheet(), 'toRate'));
+      if (S.unit !== 'inr') { const has = num(S.rates[S.unit]) > 0;
+        lk.appendChild(btn('link', rsOn() ? 'Type in ' + UNITS[S.unit].name : 'Type in ₹', () => { if (!has) return rateSheet(true); S.rs = !S.rs; if (!S.rs) S.rv = {}; if (entry !== 'target' && entry !== 'worth' && entry !== 'known') entry = building ? 'known' : 'target'; save(); setup(); }, 'toRs'));
+        if (has) lk.appendChild(btn('link', 'Rate', () => rateSheet(), 'toRate')); }
       lk.appendChild(btn('link', 'History', () => historySheet(), 'toHistory'));
       app.appendChild(lk); }
-    app.appendChild(keypad(() => S[entry], v => { S[entry] = v; if (entry === 'target') S.example = false; }, () => { save(); setup(); }));
+    app.appendChild(keypad(() => getVal(entry), v => { setVal(entry, v); if (entry === 'target') S.example = false; }, () => { save(); setup(); }));
     app.appendChild(el('div', 'spacer'));
     if (building) return;
     if (!(T > 0)) { const bc = btn('cta', 'Build my target from what I know', () => { building = true; entry = 'known'; setup(); }, 'buildCta'); bc.appendChild(el('small', null, 'Nobody hands you a target: start here')); app.appendChild(bc); return; }
@@ -329,13 +342,14 @@ select{font:inherit;font-weight:700;font-size:18px;width:100%;padding:13px 12px;
       box.appendChild(btn('cta', 'Load', () => { msg.textContent = loadData(ta.value); msg.style.color = 'var(--ink)'; }, 'dataLoad')); box.appendChild(msg);
     }, true);
   }
-  function rateSheet() {
+  function rateSheet(thenRs) {
     const u = S.unit; let v = S.rates[u] || '';
     sheet(u === 'usd' ? 'Rupees for $1' : 'Rupees for 100k dong', (box, close) => {
       const f = el('div', 'field'); f.appendChild(el('span', 'label', 'Today’s rate, your own figure')); const b = el('b', null, v ? '₹' + v : '—'); f.appendChild(b); box.appendChild(f);
       box.appendChild(keypad(() => v, x => { v = x; }, () => { b.textContent = v ? '₹' + v : '—'; }));
-      box.appendChild(btn('cta', 'Use this rate', () => { S.rates[u] = v; save(); close(); setup(); }, 'rateOk'));
-      box.appendChild(el('p', 'note', 'No rate is built in: this works offline and rates move. Check on the day. Leave it empty to hide rupees.'));
+      box.appendChild(btn('cta', 'Use this rate', () => { S.rates[u] = v; if (thenRs && num(v) > 0) { S.rs = true; entry = building ? 'known' : 'target'; } reRate(); save(); close(); setup(); }, 'rateOk'));
+      if (thenRs) box.appendChild(el('p', 'note', 'Needed once, to turn your rupee figures into ' + (u === 'usd' ? 'dollars' : 'dong') + '.'));
+      box.appendChild(el('p', 'note', 'No rate is built in: this works offline and rates move. Check on the day. Leave it empty to hide rupees. With “Type in ₹” on, your target is turned into this money and rounded down to a figure you can say.'));
     });
   }
   function rulesSheet() {
